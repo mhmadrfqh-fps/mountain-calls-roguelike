@@ -6,7 +6,8 @@
 
 An original desktop browser roguelike drawn in ASCII. One adventurer, `@`,
 crosses a seeded mountain pass of **nine connected regions**, one keyboard
-turn at a time. Each seed sets exactly one quest — recover a relic, break a
+turn at a time. Built for the make.fun bounty
+[When the Mountain Calls: The ASCII Roguelike](https://make.fun/bounty/u-quiet-falcon-97-8854-when-the-mountain-calls-the-360c3890). Each seed sets exactly one quest — recover a relic, break a
 curse, or drive out a beast — and a true clue at the shrine in Region 3
 names where it waits. Gear found in the pass gates danger: rope for the
 chasm, a lantern for the dark cave, a warm cloak for the blizzard. Finish
