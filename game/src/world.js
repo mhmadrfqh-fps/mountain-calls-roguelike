@@ -4,9 +4,10 @@
 // A tile is one character. Terrain: '#' mountain wall, '.' trail, 'T' pine,
 // '*' snow, '~' stream, ' ' chasm void, 'X' rockfall, ',' dark cave floor.
 // Things standing on the pass: '@' the adventurer, 'g' goat, 'c' crow,
-// 'w' wolf, 'b' bandit, 'B' the beast, 'S' shrine, '?' clue stone, 'A'
-// altar, 'R' rope, 'L' lantern, 'C' cloak, '!' torch, '/' spear, '%'
-// ration, 'Y' the relic.
+// 'w' wolf, 'b' bandit, 'B' the beast, 's' cave snake, 'e' storm eagle,
+// 'S' shrine, '?' clue stone, 'A' altar, 'R' rope, 'L' lantern, 'C' cloak,
+// '!' torch, '/' spear, '%' ration, '+' healing herb, '$' shiny trinket,
+// 'Y' the relic.
 import {
   COLS, ROWS, REGION_W, REGION_H, REGION_GAP_X, REGION_GAP_Y,
   PASS_CHAIN, PLAYER_MAX_HP, START_RATIONS,
@@ -41,8 +42,9 @@ export const GEAR = {
   rope: { glyph: 'R', name: 'rope', blurb: 'rope — cross the chasm (Region 4)' },
   lantern: { glyph: 'L', name: 'lantern', blurb: 'lantern — light the dark cave (Region 5)' },
   cloak: { glyph: 'C', name: 'warm cloak', blurb: 'warm cloak — stand the blizzard (Region 6)' },
-  torch: { glyph: '!', name: 'torch', blurb: 'torch — scare wolves, crows and goats' },
+  torch: { glyph: '!', name: 'torch', blurb: 'torch — scare wolves, crows, goats and snakes' },
   spear: { glyph: '/', name: 'spear', blurb: 'spear — fight for 6 damage, not 3' },
+  trinket: { glyph: '$', name: 'shiny trinket', blurb: 'shiny trinket — a crow will trade for it' },
 };
 
 export const FOES = {
@@ -51,6 +53,11 @@ export const FOES = {
   w: { glyph: 'w', name: 'grey wolf', hp: 6, atk: 3, timid: false },
   b: { glyph: 'b', name: 'pass bandit', hp: 8, atk: 3, timid: false },
   B: { glyph: 'B', name: 'the Ridge Beast', hp: 14, atk: 4, timid: false },
+  // New foes: the snake haunts the dark cave (fire drives it off, but it
+  // never lets you sneak past), the eagle watches the high ridges from
+  // above (it spots a sneaking climber three times in four).
+  s: { glyph: 's', name: 'cave snake', hp: 5, atk: 2, timid: false },
+  e: { glyph: 'e', name: 'storm eagle', hp: 5, atk: 3, timid: false },
 };
 
 // Where each region sits on the grid, and what region a tile belongs to.
@@ -75,7 +82,7 @@ export function regionAt(x, y) {
   return 0; // corridor or mountain
 }
 
-function regionName(n) {
+export function regionName(n) {
   return [
     '', 'Trailhead', 'Pinewood', 'Old Shrine', 'The Chasm', 'Dark Cave',
     'Blizzard Ridge', 'Goat Crags', 'Bandit Hollow', 'The Summit',
@@ -187,6 +194,7 @@ export function createWorld(seed, rng) {
     blizzardRegion: 6,
     over: false,
     won: false,
+    blessed: false,
     deathCause: '',
     items: [],
     foes: [],
@@ -208,10 +216,16 @@ export function createWorld(seed, rng) {
   putItem(3, 'C', 'cloak');
   putItem(7, '!', 'torch');
   putItem(8, '/', 'spear');
+  putItem(3, '$', 'trinket');
   putItem(2, '%', 'ration');
   putItem(4, '%', 'ration');
   putItem(6, '%', 'ration');
   putItem(8, '%', 'ration');
+  // Healing herbs grow where the trail is kind: one near the start, one
+  // in the dark cave, one on the summit approach. Picking one up heals.
+  putItem(1, '+', 'herb');
+  putItem(5, '+', 'herb');
+  putItem(8, '+', 'herb');
 
   const putFoe = (region, glyph) => {
     const r = regionRect(region);
@@ -232,9 +246,13 @@ export function createWorld(seed, rng) {
   putFoe(4, 'b');
   putFoe(5, 'w');
   putFoe(5, 'w');
+  putFoe(5, 's');
+  putFoe(5, 's');
   putFoe(6, 'w');
+  putFoe(6, 'e');
   putFoe(7, 'g');
   putFoe(7, 'g');
+  putFoe(7, 'e');
   putFoe(8, 'b');
   putFoe(8, 'w');
   if (questKey === 'beast') putFoe(9, 'B');
@@ -270,7 +288,8 @@ export function afterStep(state, rng) {
     state.region = region;
     state.regionLabel = regionName(region);
   }
-  // Gear and rations are picked up by walking over them.
+  // Gear and rations are picked up by walking over them. Herbs heal on
+  // the spot (+4 HP); everything else joins your gear.
   const itemIndex = state.items.findIndex((it) => it.x === p.x && it.y === p.y);
   if (itemIndex >= 0) {
     const item = state.items[itemIndex];
@@ -278,10 +297,22 @@ export function afterStep(state, rng) {
     if (item.kind === 'ration') {
       p.rations += 1;
       state.log.push(`Picked up a ration. Rations: ${p.rations}.`);
+    } else if (item.kind === 'herb') {
+      const healed = Math.min(PLAYER_MAX_HP - p.hp, 4);
+      p.hp += healed;
+      state.log.push(healed > 0 ? `You chew a healing herb. +${healed} HP (now ${p.hp}).` : 'You find a healing herb, but you are already at full health.');
     } else {
       state.gear[item.kind] = true;
       state.log.push(`Picked up ${GEAR[item.kind].name}. ${GEAR[item.kind].blurb}.`);
     }
+  }
+  // The shrine blesses you once: stand on it and the mountain gives
+  // back a little strength (+3 HP). The clue stone is read the same way.
+  if (state.tiles[p.y][p.x] === 'S' && !state.blessed) {
+    state.blessed = true;
+    const healed = Math.min(PLAYER_MAX_HP - p.hp, 3);
+    p.hp += healed;
+    state.log.push(healed > 0 ? `The old shrine blesses you. +${healed} HP (now ${p.hp}).` : 'The old shrine blesses you — you feel steady.');
   }
   // The clue stone, read by standing on it.
   if (state.tiles[p.y][p.x] === '?') state.log.push(state.clue);

@@ -4,6 +4,7 @@
 import { createRandom } from './random.js';
 import { createWorld, afterStep, stepBlocked, endRun, regionAt } from './world.js';
 import { resolveChoice } from './encounter.js';
+import { PLAYER_MAX_HP } from './config.js';
 
 export function createGame(seed) {
   const rng = createRandom(seed);
@@ -61,12 +62,12 @@ export function eatRation(game) {
     state.log.push('No rations left.');
     return;
   }
-  if (p.hp >= 20) {
+  if (p.hp >= PLAYER_MAX_HP) {
     state.log.push('Already at full health.');
     return;
   }
   p.rations -= 1;
-  p.hp = Math.min(20, p.hp + 5);
+  p.hp = Math.min(PLAYER_MAX_HP, p.hp + 5);
   state.turns += 1;
   state.log.push(`You eat a ration. +5 HP (now ${p.hp}). Rations: ${p.rations}.`);
 }
